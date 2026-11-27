@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Início — Visualizador Pericial</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='estatisticas.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='pericia.css') }}">
+</head>
+<body class="pagina-estatisticas pagina-inicio">
+  <header class="est-topo">
+    <div class="est-titulo">
+      <a href="/" class="est-voltar" id="voltar" title="Voltar ao início" hidden>←</a>
+      <h1 id="titulo">Visualizador Pericial: o que você quer examinar?</h1>
+    </div>
+    <div class="acoes-laudo" id="acoes-laudo" hidden>
+      <button class="botao-secundario" id="outro-arquivo">Escolher outro arquivo</button>
+      <button class="botao-secundario" id="baixar-json">Baixar JSON</button>
+      <button class="botao" id="imprimir">Imprimir laudo</button>
+    </div>
+  </header>
+
+  <main class="est-conteudo" id="inicio">
+    <div class="entradas">
+      <section class="entrada" id="cartao-whatsapp">
+        <div class="entrada-icone" aria-hidden="true">💬</div>
+        <h2>Conversas do WhatsApp</h2>
+        <p class="entrada-texto">Backup do WhatsApp para iOS: conversas, busca, mídias e estatísticas.</p>
+        <div id="whatsapp-estado"><p class="nota">Verificando…</p></div>
+      </section>
+
+      <section class="entrada">
+        <div class="entrada-icone" aria-hidden="true">📄</div>
+        <h2>PDF</h2>
+        <p class="entrada-texto">Estrutura interna, metadados, edições posteriores, conteúdo oculto e sinais de código malicioso.</p>
+        <button class="botao" data-cartao="pdf" data-aceita=".pdf,application/pdf">Escolher PDF</button>
+      </section>
+
+      <section class="entrada">
+        <div class="entrada-icone" aria-hidden="true">📝</div>
+        <h2>Word / Excel</h2>
+        <p class="entrada-texto">Autor, último editor, revisões, tempo de edição, alterações controladas, abas ocultas e imagens originais.</p>
+        <button class="botao" data-cartao="office" data-aceita=".docx,.docm,.xlsx,.xlsm,.pptx,.pptm">Escolher documento</button>
+      </section>
+
+      <section class="entrada">
+        <div class="entrada-icone" aria-hidden="true">🖼️</div>
+        <h2>Imagem</h2>
+        <p class="entrada-texto">Marcadores do JPEG, EXIF, chunks do PNG, dados escondidos depois do fim e análise de nível de erro (ELA).</p>
+        <button class="botao" data-cartao="imagem" data-aceita="image/*">Escolher imagem</button>
+      </section>
+    </div>
+
+    <div class="soltar" id="soltar">
+      <strong>Ou arraste qualquer arquivo para esta página.</strong>
+      <span>O tipo é reconhecido pelo conteúdo, não pela extensão.</span>
+    </div>
+    <p class="nota">Os arquivos são analisados neste computador, em memória: nada é enviado para a internet nem gravado em disco, e nada do arquivo é executado. Limite de 100 MB por arquivo.</p>
+  </main>
+
+  <main class="est-conteudo" id="laudo" hidden></main>
+
+  <input type="file" id="seletor" hidden>
+
+  <script src="{{ url_for('static', filename='pericia.js') }}"></script>
+  <script src="{{ url_for('static', filename='inicio.js') }}"></script>
+</body>
+</html>
