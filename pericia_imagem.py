@@ -9,7 +9,7 @@ import struct
 import zlib
 
 from metadados import _graus, _ler_ifd, milhar, tamanho_legivel
-from pericia_comum import assinatura_provavel, hexdump
+from pericia_anexo import examinar_trecho
 
 EDITORES = ("photoshop", "gimp", "lightroom", "snapseed", "picsart", "canva", "pixelmator", "affinity",
             "paint.net", "facetune", "photoscape", "corel", "paintshop", "inkscape", "illustrator", "luminar")
@@ -238,24 +238,8 @@ def _imagem_embutida(nome, dados, mime):
 
 
 def _sobra(laudo, secao, dados, inicio, depois_de, benigno=None):
-    """Registra bytes que ficam depois do fim lógico da imagem."""
-    sobra = dados[inicio:]
-    if not sobra.strip(b"\x00\r\n\t "):
-        return
-    parece = assinatura_provavel(sobra)
-    secao.campos({
-        "Posição": f"byte {milhar(inicio)}", "Tamanho": f"{tamanho_legivel(len(sobra))} ({milhar(len(sobra))} bytes)",
-        "Parece ser": parece, "SHA-256 do trecho": hashlib.sha256(sobra).hexdigest(),
-    }, titulo=f"Dados depois do {depois_de}")
-    secao.texto(hexdump(sobra), titulo="Primeiros bytes do trecho")
-    if benigno:
-        laudo.alerta("info", f"Há {tamanho_legivel(len(sobra))} depois do {depois_de}", benigno)
-    else:
-        laudo.alerta(
-            "alerta", f"Há {tamanho_legivel(len(sobra))} de dados escondidos depois do {depois_de}",
-            f"Os visualizadores de imagem ignoram tudo o que vem depois do {depois_de}, por isso esse espaço é usado "
-            f"para ocultar arquivos ou mensagens. O trecho parece ser: {parece}. Alguns aparelhos e programas também "
-            "anexam dados próprios ali; examine o trecho antes de concluir.")
+    """Registra, abre e oferece para download os bytes que ficam depois do fim lógico da imagem."""
+    examinar_trecho(laudo, secao, dados, inicio, depois_de, benigno=benigno)
 
 
 def _alertas_exif(laudo, campos, extra, largura, altura):

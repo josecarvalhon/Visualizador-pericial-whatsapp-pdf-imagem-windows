@@ -37,6 +37,12 @@ class Secao:
             self.blocos.append({"tipo": "imagens", "titulo": titulo, "itens": itens})
         return self
 
+    def arquivos(self, itens, titulo=None):
+        """Arquivos extraídos para download (e, se `periciavel`, para abrir numa nova perícia)."""
+        if itens:
+            self.blocos.append({"tipo": "arquivos", "titulo": titulo, "itens": itens})
+        return self
+
     def observacao(self, texto):
         self.blocos.append({"tipo": "nota", "conteudo": texto})
         return self

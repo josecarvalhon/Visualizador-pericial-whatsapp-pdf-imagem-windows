@@ -12,6 +12,7 @@ import zipfile
 
 import pericia_imagem
 from metadados import formato_real, milhar, tamanho_legivel
+from pericia_anexo import abrir_zip, examinar_trecho
 from pericia_comum import assinatura_provavel
 
 LIMITE_ENTRADA = 40 * 1024 * 1024     # teto de leitura de cada arquivo interno
@@ -87,7 +88,7 @@ def _texto_de(no, etiqueta_texto):
 
 # ---------- Partes comuns ----------
 
-def _pacote_zip(p, laudo, tipo):
+def _pacote_zip(p, laudo, tipo, listar=True):
     dados = p.dados
     s = laudo.secao("Pacote ZIP", aberta=False)
     datas = {i.date_time for i in p.entradas.values()}
@@ -95,8 +96,9 @@ def _pacote_zip(p, laudo, tipo):
                "%02d/%02d/%04d %02d:%02d:%02d" % (i.date_time[2], i.date_time[1], i.date_time[0], *i.date_time[3:]),
                "cifrada" if i.flag_bits & 1 else "")
               for n, i in sorted(p.entradas.items())]
-    s.tabela(["Entrada", "Tamanho", "Comprimido", "CRC-32", "Data no ZIP", "Obs."], linhas, limite=800,
-             nota="Um DOCX, XLSX ou PPTX é um ZIP com arquivos XML. Renomear para .zip e extrair mostra o mesmo conteúdo.")
+    if listar:
+        s.tabela(["Entrada", "Tamanho", "Comprimido", "CRC-32", "Data no ZIP", "Obs."], linhas, limite=800,
+                 nota="Um DOCX, XLSX ou PPTX é um ZIP com arquivos XML. Renomear para .zip e extrair mostra o mesmo conteúdo.")
     padrao = (1980, 1, 1, 0, 0, 0)
     if tipo and datas - {padrao}:
         reais = sorted(datas - {padrao})
@@ -114,11 +116,9 @@ def _pacote_zip(p, laudo, tipo):
     fim = dados.rfind(b"PK\x05\x06")
     if fim >= 0 and fim + 22 <= len(dados):
         (comentario,) = struct.unpack("<H", dados[fim + 20:fim + 22])
-        sobra = dados[fim + 22 + comentario:]
-        if sobra.strip(b"\x00\r\n\t "):
-            laudo.alerta("alerta", f"Há {tamanho_legivel(len(sobra))} de dados depois do fim do ZIP",
-                         "O Office ignora o que vem depois do diretório central do pacote. O trecho parece ser: "
-                         + assinatura_provavel(sobra) + ".")
+        if dados[fim + 22 + comentario:].strip(b"\x00\r\n\t "):
+            examinar_trecho(laudo, laudo.secao("Dados fora do pacote"), dados, fim + 22 + comentario,
+                            "fim do ZIP (diretório central)", quem_ignora="O Office ignora")
         if comentario:
             texto = dados[fim + 22:fim + 22 + comentario].decode("utf-8", "replace")
             s.texto(texto, titulo="Comentário do arquivo ZIP")
@@ -478,10 +478,12 @@ def periciar(dados, laudo):
         s = laudo.secao("Arquivo ZIP")
         if "mimetype" in p.entradas and "content.xml" in p.entradas:
             s.observacao("É um documento OpenDocument (LibreOffice). A perícia detalhada cobre DOCX, XLSX e PPTX; "
-                         "aqui aparece só a lista de entradas do pacote.")
+                         "aqui as entradas do pacote são listadas e abertas.")
         else:
-            s.observacao("É um ZIP comum, não um documento do Office. Aparece só a lista de entradas.")
-        _pacote_zip(p, laudo, None)
+            s.observacao("É um ZIP comum, não um documento do Office. As entradas são listadas e abertas abaixo: "
+                         "textos transcritos, imagens com prévia e os demais arquivos para baixar ou periciar.")
+        abrir_zip(s, dados, rotulo="ZIP")
+        _pacote_zip(p, laudo, None, listar=False)
         return {"formato": "ZIP"}
 
     _metadados(p, laudo)

@@ -347,6 +347,109 @@ class Imagens(unittest.TestCase):
         self.assertTrue(tem_alerta(laudo, "Você escolheu", "info"))
 
 
+def montar_sef(blocos, versao=0x65):
+    """Trailer Samsung (SEF) como as fotos da Galeria trazem: blocos, diretório SEFH e fecho SEFT."""
+    corpo, entradas, posicao = bytearray(), [], 0
+    for tipo, nome, dados in blocos:
+        bloco = struct.pack("<II", tipo, len(nome)) + nome + dados
+        entradas.append((tipo, len(bloco), posicao))
+        corpo += bloco
+        posicao += len(bloco)
+    inicio_dir = len(corpo)
+    diretorio = b"SEFH" + struct.pack("<II", versao, len(entradas))
+    for tipo, tamanho, posicao in entradas:
+        diretorio += struct.pack("<III", tipo, inicio_dir - posicao, tamanho)
+    return bytes(corpo) + diretorio + struct.pack("<I", len(diretorio)) + b"SEFT"
+
+
+def bloco_de(laudo, comeco_secao, tipo, titulo_contem=None):
+    return next(b for b in secao(laudo, comeco_secao)["blocos"]
+                if b["tipo"] == tipo and (titulo_contem is None or titulo_contem in (b.get("titulo") or "")))
+
+
+class Anexos(unittest.TestCase):
+    """Dados colados depois do fim do arquivo: o laudo abre o que estiver lá."""
+
+    def test_zip_colado_no_jpeg(self):
+        import base64
+        foto = montar_jpeg(software=b"Camera")
+        memoria = io.BytesIO()
+        with zipfile.ZipFile(memoria, "w") as z:
+            z.writestr(zipfile.ZipInfo("secret.txt", (2016, 1, 2, 3, 4, 6)), b"supa_secret_flagzor\n", zipfile.ZIP_STORED)
+            z.writestr(zipfile.ZipInfo("got2.jpg", (2016, 1, 2, 3, 4, 6)), foto, zipfile.ZIP_DEFLATED)
+        colado = montar_jpeg(sobra=memoria.getvalue())
+        laudo = periciar("ctf.jpg", colado)
+        alerta = next(a for a in laudo["alertas"] if "depois do fim do JPEG" in a["titulo"])
+        self.assertEqual(alerta["nivel"], "alerta")
+        self.assertIn("ZIP com 2 entrada(s): secret.txt, got2.jpg", alerta["detalhe"])
+        tabela = bloco_de(laudo, "Dados fora da imagem", "tabela", "Conteúdo do ZIP")
+        self.assertEqual([l[0] for l in tabela["linhas"]], ["secret.txt", "got2.jpg"])
+        self.assertEqual(tabela["linhas"][0][3], "sem compressão")
+        self.assertEqual(tabela["linhas"][1][3], "deflate")
+        self.assertEqual(bloco_de(laudo, "Dados fora da imagem", "texto", "secret.txt")["conteudo"], "supa_secret_flagzor\n")
+        imagem = bloco_de(laudo, "Dados fora da imagem", "imagens", "dentro do ZIP")["itens"][0]
+        self.assertEqual(base64.b64decode(imagem["base64"]), foto)   # a imagem escondida sai íntegra
+        self.assertEqual((imagem["nome"], imagem["mime"], imagem["cartao"]), ("got2.jpg", "image/jpeg", "imagem"))
+        self.assertTrue(imagem["periciavel"])
+        self.assertEqual(imagem["campos"]["Fabricante"], "Canon")
+        download = bloco_de(laudo, "Dados fora da imagem", "arquivos", "Baixar o trecho")["itens"][0]
+        self.assertEqual(base64.b64decode(download["base64"]), memoria.getvalue())
+        self.assertEqual(download["arquivo"], f"trecho-byte-{len(colado) - len(memoria.getvalue())}.zip")
+
+    def test_pdf_e_png_colados_no_jpeg(self):
+        import base64
+        pdf = pdf_simples()[0]
+        laudo = periciar("a.jpg", montar_jpeg(sobra=pdf))
+        item = bloco_de(laudo, "Dados fora da imagem", "arquivos", "Arquivo escondido")["itens"][0]
+        self.assertEqual((item["mime"], item["cartao"], item["sem_previa"]), ("application/pdf", "pdf", True))
+        self.assertEqual(base64.b64decode(item["base64"]), pdf)
+        self.assertIn("documento PDF", campos(laudo, "Dados fora da imagem")["Parece ser"])
+        png = montar_png()
+        laudo = periciar("a.jpg", montar_jpeg(sobra=b"\x00\x00" + png))   # preenchimento antes da imagem
+        item = bloco_de(laudo, "Dados fora da imagem", "imagens", "Imagem escondida")["itens"][0]
+        self.assertEqual(base64.b64decode(item["base64"]), png)
+        self.assertEqual(item["campos"]["Dimensões"], "1 × 2 px")
+
+    def test_trailer_samsung_e_informacao(self):
+        from datetime import datetime, timezone
+        momento = datetime(2026, 2, 24, 10, 29, 21, tzinfo=timezone.utc)   # 07:29:21 em Brasília
+        sef = montar_sef([
+            (0x0A01, b"Image_UTC_Data", str(int(momento.timestamp() * 1000)).encode()),
+            (0x0AB3, b"MCC_Data", b"724"),
+        ])
+        laudo = periciar("samsung.jpg", montar_jpeg(sobra=sef, software=b"Camera"))
+        self.assertFalse([a for a in laudo["alertas"] if a["nivel"] == "alerta"], titulos(laudo))
+        self.assertTrue(tem_alerta(laudo, "depois do fim do JPEG", "info"))
+        dados = campos(laudo, "Dados fora da imagem")
+        self.assertTrue(dados["Data e hora da captura (relógio do aparelho)"].startswith("24/02/2026 07:29:21 (horário de Brasília) = 24/02/2026 10:29:21 UTC"))
+        self.assertEqual(dados["Código do país da operadora (MCC)"], "724 (Brasil)")
+        # Qualquer byte fora do lugar e o trecho deixa de ser reconhecido como SEF (volta a ser alerta)
+        self.assertTrue(tem_alerta(periciar("x.jpg", montar_jpeg(sobra=sef[:-1] + b"X")), "dados escondidos", "alerta"))
+
+    def test_zip_comum_abre_as_entradas(self):
+        import base64
+        foto = montar_jpeg(software=b"Camera")
+        laudo = periciar("trecho.zip", montar_zip({"secret.txt": "supa_secret_flagzor\n", "pasta/got2.jpg": foto}))
+        self.assertEqual((laudo["tipo"], laudo["formato"]), ("office", "ZIP"))
+        self.assertEqual(bloco_de(laudo, "Arquivo ZIP", "texto", "secret.txt")["conteudo"], "supa_secret_flagzor\n")
+        imagem = bloco_de(laudo, "Arquivo ZIP", "imagens")["itens"][0]
+        self.assertEqual((imagem["nome"], imagem["arquivo"]), ("pasta/got2.jpg", "got2.jpg"))
+        self.assertEqual(base64.b64decode(imagem["base64"]), foto)
+        self.assertEqual(bloco_de(laudo, "Arquivo ZIP", "tabela")["titulo"], "Conteúdo do ZIP (2 entrada(s))")
+        texto = bloco_de(laudo, "Arquivo ZIP", "arquivos", "para baixar")["itens"][0]   # o texto também se baixa
+        self.assertEqual((texto["arquivo"], texto["mime"], texto["periciavel"]), ("secret.txt", "text/plain", False))
+        self.assertEqual(base64.b64decode(texto["base64"]), b"supa_secret_flagzor\n")
+
+    def test_zip_colado_no_pdf_e_no_docx(self):
+        escondido = montar_zip({"nota.txt": "valor combinado: 100"})
+        laudo = periciar("a.pdf", pdf_simples()[0] + escondido)
+        self.assertTrue(tem_alerta(laudo, "depois do último %%EOF", "alerta"))
+        self.assertIn("valor combinado: 100", bloco_de(laudo, "Dados fora do PDF", "texto", "nota.txt")["conteudo"])
+        laudo = periciar("a.docx", montar_docx() + b"texto solto depois do pacote")
+        self.assertTrue(tem_alerta(laudo, "depois do fim do ZIP", "alerta"))
+        self.assertIn("texto solto", campos(laudo, "Dados fora do pacote")["Parece ser"] + bloco_de(laudo, "Dados fora do pacote", "texto")["conteudo"])
+
+
 class Office(unittest.TestCase):
     def test_docx(self):
         laudo = periciar("contrato.docx", montar_docx())

@@ -12,6 +12,7 @@ import zlib
 from datetime import datetime
 
 from metadados import milhar, tamanho_legivel
+from pericia_anexo import examinar_trecho
 from pericia_comum import assinatura_provavel, hexdump
 import pericia_imagem
 from pericia_imagem import ler_xmp
@@ -840,16 +841,9 @@ def periciar(dados, laudo):
                      "conteúdo deles não foi retirado do arquivo e pode ser recuperado. Números: "
                      + ", ".join(map(str, apagados[:30])) + ("…" if len(apagados) > 30 else "") + ".")
     if fins:
-        sobra = dados[fins[-1]:]
-        if sobra.strip(b"\x00\r\n\t "):
-            s_rev.campos({"Posição": f"byte {milhar(fins[-1])}", "Tamanho": tamanho_legivel(len(sobra)),
-                          "Parece ser": assinatura_provavel(sobra),
-                          "SHA-256 do trecho": hashlib.sha256(sobra).hexdigest()},
-                         titulo="Dados depois do último %%EOF")
-            s_rev.texto(hexdump(sobra), titulo="Primeiros bytes do trecho")
-            laudo.alerta("alerta", f"Há {tamanho_legivel(len(sobra))} de dados depois do último %%EOF",
-                         "O leitor de PDF ignora o que vem depois do fim do arquivo, por isso esse espaço serve para "
-                         "esconder outro arquivo. O trecho parece ser: " + assinatura_provavel(sobra) + ".")
+        if dados[fins[-1]:].strip(b"\x00\r\n\t "):
+            examinar_trecho(laudo, laudo.secao("Dados fora do PDF"), dados, fins[-1], "último %%EOF",
+                            quem_ignora="O leitor de PDF ignora")
     else:
         laudo.alerta("atencao", "O PDF não tem o marcador %%EOF", "O arquivo está truncado ou corrompido.")
 

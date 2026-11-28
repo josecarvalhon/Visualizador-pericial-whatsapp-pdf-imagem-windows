@@ -97,7 +97,7 @@ function mostrarLaudo(indice) {
   $("voltar").hidden = false;
   $("titulo").textContent = "Perícia de arquivo";
   document.title = `Laudo: ${laudo.arquivo.Nome}`;
-  montarLaudo($("laudo"), laudo, arquivo, (imagem) => periciarArquivo(imagem, "imagem"));
+  montarLaudo($("laudo"), laudo, arquivo, (extraido, cartao) => periciarArquivo(extraido, cartao || undefined));
   window.scrollTo(0, 0);
 }
 

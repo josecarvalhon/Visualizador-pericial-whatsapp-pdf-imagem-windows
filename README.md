@@ -47,8 +47,22 @@ MD5, SHA-1 e SHA-256, e seções por assunto. O laudo pode ser impresso (ou salv
   macros e conteúdo buscado fora do arquivo; a lista de entradas do pacote ZIP.
 - **Imagens**: marcadores do JPEG, qualidade estimada pelas tabelas de quantização, EXIF completo com a
   miniatura embutida, XMP; chunks do PNG com o CRC conferido e os textos de `tEXt`/`zTXt`/`iTXt`; dados
-  escondidos depois do fim da imagem (`FFD9` ou `IEND`); **análise de nível de erro (ELA)** e visão do
-  bit menos significativo (LSB), calculadas no navegador.
+  escondidos depois do fim da imagem (`FFD9` ou `IEND`); **análise de nível de erro (ELA)** e **planos de
+  bits (LSB)**, calculados no navegador. O visor mostra a análise **lado a lado com a original** (ou
+  sobreposta, com opacidade ajustável), com **zoom** de até 8× e rolagem sincronizada, **lupa** dos dois
+  lados e leitura da posição em pixels, do erro ELA e do valor RGB sob o cursor. Na ELA, os **blocos com
+  erro fora do padrão** da imagem (acima ou abaixo da mediana, por dispersão robusta) são destacados e
+  listados numa tabela com posição e tamanho, com sensibilidade ajustável. No visor de bits escolhe-se
+  quais bits mostrar (só o bit 0, os bits 0 e 1 juntos, e assim por diante, até o bit 7) e quais canais;
+  uma imagem escondida nos bits baixos aparece ali com os tons corretos e pode ser **baixada em PNG** ou
+  **periciada** como qualquer outra. A ELA também pode ser baixada em PNG.
+- **Dados colados depois do fim** (de imagem, PDF ou pacote Office): além de descrever o trecho, o laudo
+  **abre o que está lá**. Um ZIP escondido tem as entradas listadas e extraídas em memória: textos aparecem
+  transcritos, imagens aparecem com prévia e botões **Baixar** e **Periciar esta imagem**, outros arquivos
+  (PDF, ZIP) ganham **Baixar** e **Periciar este arquivo**. Uma imagem ou PDF colado direto recebe o mesmo
+  tratamento, e o trecho inteiro pode ser baixado para abrir com outra ferramenta. O trailer que os
+  celulares **Samsung** gravam nas fotos (SEF, com data da captura e país da operadora) é reconhecido,
+  decodificado e classificado como informação, não como dado escondido.
 
 Limites: até 100 MB por arquivo; PDF cifrado mostra só estrutura e contagens; `.doc`/`.xls` antigos e
 outros formatos de imagem (GIF, WebP, TIFF, HEIC) são só identificados. A validade criptográfica de
@@ -184,6 +198,7 @@ Visualizador-pericial-whatsapp-pdf-imagem-windows\
 ├── pericia_pdf.py      # estrutura, revisões, metadados e conteúdo ativo de PDF
 ├── pericia_office.py   # DOCX, XLSX e PPTX (pacote ZIP + XML)
 ├── pericia_imagem.py   # marcadores JPEG, chunks PNG, EXIF
+├── pericia_anexo.py    # dados colados depois do fim: ZIP, imagens e PDF embutidos, trailer Samsung
 ├── pericia_comum.py    # laudo (alertas e seções) e utilidades sobre bytes
 ├── testes\
 │   ├── test_pericia.py # testes da perícia: .venv\Scripts\python -m unittest discover testes
