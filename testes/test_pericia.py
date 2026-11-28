@@ -450,6 +450,48 @@ class Anexos(unittest.TestCase):
         self.assertIn("texto solto", campos(laudo, "Dados fora do pacote")["Parece ser"] + bloco_de(laudo, "Dados fora do pacote", "texto")["conteudo"])
 
 
+class LaudoWord(unittest.TestCase):
+    def test_docx_do_laudo(self):
+        import base64
+        import xml.etree.ElementTree as ET
+        import laudo_docx
+        foto = montar_jpeg(software=b"Camera")
+        laudo = periciar("ctf.jpg", montar_jpeg(sobra=montar_zip({"secret.txt": "supa_secret_flagzor", "got2.jpg": foto})))
+        extras = [{"titulo": "Imagem e análises feitas no navegador", "blocos": [
+            {"tipo": "imagens", "itens": [{"nome": "ELA: qualidade 90", "mime": "image/png", "base64": base64.b64encode(montar_png()).decode()}]},
+            {"tipo": "tabela", "titulo": "Regiões da ELA", "colunas": ["#", "Posição"], "linhas": [[1, "10, 20"]], "nota": "resumo"},
+            {"tipo": "nota", "conteudo": "Texto com <sinais> & \"aspas\" e controle \x01 removido"},
+        ]}]
+        docx = laudo_docx.gerar(laudo, extras, gerado_em="27/11/2026 23:00:00")
+        with zipfile.ZipFile(io.BytesIO(docx)) as z:
+            nomes = set(z.namelist())
+            self.assertTrue({"[Content_Types].xml", "word/document.xml", "word/styles.xml", "word/_rels/document.xml.rels"} <= nomes)
+            documento = z.read("word/document.xml").decode("utf-8")
+            for parte in ("word/document.xml", "word/styles.xml", "word/_rels/document.xml.rels", "docProps/core.xml", "[Content_Types].xml"):
+                ET.fromstring(z.read(parte))   # XML bem formado
+            midias = sorted(n for n in nomes if n.startswith("word/media/"))
+            self.assertEqual(midias, ["word/media/image1.png", "word/media/image2.jpg"])  # ELA (extra) e got2.jpg (do ZIP)
+            self.assertEqual(z.read("word/media/image2.jpg"), foto)
+        for trecho in ("Laudo de perícia: ctf.jpg", "Resumo dos achados", "dados escondidos depois do fim do JPEG",
+                       "supa_secret_flagzor", "Regiões da ELA", "ELA: qualidade 90", "Dados fora da imagem",
+                       "&lt;sinais&gt; &amp; \"aspas\"", "27/11/2026 23:00:00", "rIdImg1", "rIdImg2"):
+            self.assertIn(trecho, documento, trecho)
+        self.assertNotIn("\x01", documento)
+        # Tabela de campos com rótulo e valor na mesma linha
+        self.assertRegex(documento, r"<w:tr>(?:(?!</w:tr>).)*>Formato real<(?:(?!</w:tr>).)*>JPEG<")
+        # O próprio documento passa pela perícia como um DOCX válido, com as imagens embutidas
+        reanalise = periciar("laudo.docx", docx)
+        self.assertEqual(reanalise["formato"], "DOCX")
+        self.assertEqual([i["nome"] for i in next(b for b in secao(reanalise, "Imagens embutidas")["blocos"] if b["tipo"] == "imagens")["itens"]],
+                         ["word/media/image1.png", "word/media/image2.jpg"])
+
+    def test_docx_sem_extras_e_laudo_vazio(self):
+        import laudo_docx
+        docx = laudo_docx.gerar(periciar("vazio.pdf", b""))
+        with zipfile.ZipFile(io.BytesIO(docx)) as z:
+            self.assertIn("O arquivo está vazio", z.read("word/document.xml").decode("utf-8"))
+
+
 class Office(unittest.TestCase):
     def test_docx(self):
         laudo = periciar("contrato.docx", montar_docx())

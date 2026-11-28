@@ -371,32 +371,57 @@ function desenharBlocos(destino, analise, w, h) {
   });
 }
 
+const LEITURA_REGIOES = "Como ler: a região destacada é estatística, não prova. Erro maior é esperado em bordas nítidas, texto e áreas de muito detalhe; erro menor, em céu, paredes e fundos lisos. O que interessa é uma região cujo erro não combina com o que está nela na imagem original (por exemplo, um rosto ou objeto mais claro que outros do mesmo tipo, ou uma área lisa com textura de ruído). Confira cada número no visor, com zoom, e compare com a original.";
+const SEM_REGIOES = "Nenhum bloco se destacou do resto da imagem com esta sensibilidade. Isso não exclui edição: um ajuste global, uma imagem regravada muitas vezes ou um remendo bem recomprimido ficam uniformes na ELA.";
+
+// Resumo e tabela das regiões, em dados: a tela e o documento Word usam a mesma fonte
+function dadosDeRegioes(analise, fator, k) {
+  const escala = (v) => Math.round(v / fator);
+  const resumo = `Blocos de ${escala(analise.lado)} × ${escala(analise.lado)} px na imagem original; erro mediano ${analise.mediana.toFixed(1)}, dispersão ${analise.mad.toFixed(1)}; `
+    + `${analise.destacados} de ${analise.total} blocos (${(100 * analise.destacados / analise.total).toFixed(1)}%) fora da faixa de ±${k} dispersões, agrupados em ${analise.regioes.length} região(ões).`;
+  const colunas = ["#", "Posição (x, y)", "Tamanho", "Erro médio", "Em relação à mediana", "Leitura"];
+  const linhas = analise.regioes.slice(0, 12).map((r, i) => {
+    const x = r.x0 * analise.lado;
+    const y = r.y0 * analise.lado;
+    const largura = (r.x1 - r.x0 + 1) * analise.lado;
+    const altura = (r.y1 - r.y0 + 1) * analise.lado;
+    const razao = analise.mediana > 0 ? (r.media / analise.mediana).toFixed(1) + "×" : "—";
+    return [i + 1, `${escala(x)}, ${escala(y)}`, `${escala(largura)} × ${escala(altura)} px (${r.blocos} bloco(s))`,
+      r.media.toFixed(1), razao, r.classe > 0 ? "erro bem maior que o resto" : "erro bem menor que o resto"];
+  });
+  return { resumo, colunas, linhas };
+}
+
 function tabelaDeRegioes(analise, fator, k) {
   const caixa = el("div", "regioes-ela");
-  const escala = (v) => Math.round(v / fator);
-  const resumo = el("p", "nota");
-  resumo.textContent = `Blocos de ${escala(analise.lado)} × ${escala(analise.lado)} px na imagem original; erro mediano ${analise.mediana.toFixed(1)}, dispersão ${analise.mad.toFixed(1)}; `
-    + `${analise.destacados} de ${analise.total} blocos (${(100 * analise.destacados / analise.total).toFixed(1)}%) fora da faixa de ±${k} dispersões, agrupados em ${analise.regioes.length} região(ões).`;
-  caixa.append(resumo);
-  if (!analise.regioes.length) {
-    caixa.append(el("p", "nota", "Nenhum bloco se destacou do resto da imagem com esta sensibilidade. Isso não exclui edição: um ajuste global, uma imagem regravada muitas vezes ou um remendo bem recomprimido ficam uniformes na ELA."));
+  const dados = dadosDeRegioes(analise, fator, k);
+  caixa.append(el("p", "nota", dados.resumo));
+  if (!dados.linhas.length) {
+    caixa.append(el("p", "nota", SEM_REGIOES));
     return caixa;
   }
-  const bloco = {
-    colunas: ["#", "Posição (x, y)", "Tamanho", "Erro médio", "Em relação à mediana", "Leitura"],
-    linhas: analise.regioes.slice(0, 12).map((r, i) => {
-      const x = r.x0 * analise.lado;
-      const y = r.y0 * analise.lado;
-      const largura = (r.x1 - r.x0 + 1) * analise.lado;
-      const altura = (r.y1 - r.y0 + 1) * analise.lado;
-      const razao = analise.mediana > 0 ? (r.media / analise.mediana).toFixed(1) + "×" : "—";
-      return [i + 1, `${escala(x)}, ${escala(y)}`, `${escala(largura)} × ${escala(altura)} px (${r.blocos} bloco(s))`,
-        r.media.toFixed(1), razao, r.classe > 0 ? "erro bem maior que o resto" : "erro bem menor que o resto"];
-    }),
-  };
-  caixa.append(montarTabela(bloco));
-  caixa.append(el("p", "nota", "Como ler: a região destacada é estatística, não prova. Erro maior é esperado em bordas nítidas, texto e áreas de muito detalhe; erro menor, em céu, paredes e fundos lisos. O que interessa é uma região cujo erro não combina com o que está nela na imagem original (por exemplo, um rosto ou objeto mais claro que outros do mesmo tipo, ou uma área lisa com textura de ruído). Confira cada número no visor, com zoom, e compare com a original."));
+  caixa.append(montarTabela(dados));
+  caixa.append(el("p", "nota", LEITURA_REGIOES));
   return caixa;
+}
+
+function canvasParaBase64(canvas) {
+  return new Promise((ok, falha) => canvas.toBlob((blob) => {
+    if (!blob) { falha(new Error("canvas vazio")); return; }
+    const leitor = new FileReader();
+    leitor.onload = () => ok(String(leitor.result).split(",")[1]);
+    leitor.onerror = () => falha(leitor.error);
+    leitor.readAsDataURL(blob);
+  }, "image/png"));
+}
+
+function arquivoParaBase64(arquivo) {
+  return new Promise((ok, falha) => {
+    const leitor = new FileReader();
+    leitor.onload = () => ok(String(leitor.result).split(",")[1]);
+    leitor.onerror = () => falha(leitor.error);
+    leitor.readAsDataURL(arquivo);
+  });
 }
 
 // ---------- Visor: original, ELA e planos de bits, com comparação, zoom e lupa ----------
@@ -663,6 +688,55 @@ function montarVisorImagem(arquivo, laudo, aoPericiar) {
   original.addEventListener("error", () => {
     visor.replaceChildren(el("p", "carregando", "O navegador não exibe este formato de imagem; os dados do arquivo estão nas seções abaixo."));
   });
+
+  // Seção "Imagem e análises" para o laudo em Word: original, ELA com os controles atuais (e blocos
+  // destacados), planos de bits com o plano atual e a tabela de regiões. Tudo calculado aqui, no navegador.
+  painel.exportar = async () => {
+    const titulo = "Imagem e análises feitas no navegador";
+    try {
+      await prepararBase();
+    } catch {
+      return [{ titulo, blocos: [{ tipo: "nota", conteudo: "O navegador não conseguiu decodificar a imagem; as análises visuais não foram geradas." }] }];
+    }
+    const itens = [];
+    const dimensoes = laudo.largura && laudo.altura ? `${laudo.largura} × ${laudo.altura} px` : `${Math.round(base.width / fatorBase)} × ${Math.round(base.height / fatorBase)} px`;
+    if (["JPEG", "PNG"].includes(laudo.formato) && arquivo.size <= 12 * 1024 * 1024) {
+      itens.push({ nome: "Imagem original, como está no arquivo", mime: laudo.formato === "PNG" ? "image/png" : "image/jpeg",
+        base64: await arquivoParaBase64(arquivo), campos: { Dimensões: dimensoes } });
+    } else {
+      itens.push({ nome: "Imagem original, decodificada pelo navegador", mime: "image/png",
+        base64: await canvasParaBase64(telaOriginal), campos: { Dimensões: dimensoes } });
+    }
+    const q = +qualidade.entrada.value;
+    const amp = +amplificacao.entrada.value;
+    const telaEla = document.createElement("canvas");
+    const erroEla = await calcularEla(base, q, amp, telaEla);
+    const k = 7 - +sensibilidade.entrada.value;
+    const analiseEla = analisarBlocos(erroEla, base.width, base.height, k);
+    if (caixaDestacar.checked) {
+      const sobre = document.createElement("canvas");
+      desenharBlocos(sobre, analiseEla, base.width, base.height);
+      telaEla.getContext("2d").drawImage(sobre, 0, 0);
+    }
+    itens.push({ nome: `Análise de nível de erro (ELA): recompressão com qualidade ${q}, amplificação ${amp}×${caixaDestacar.checked ? ", blocos fora do padrão destacados (vermelho: erro maior; azul: erro menor)" : ""}`,
+      mime: "image/png", base64: await canvasParaBase64(telaEla) });
+    const telaBits = document.createElement("canvas");
+    calcularPlano(base, telaBits, plano.entrada.value, canais);
+    const rotuloPlano = (PLANOS.find(([v]) => v === plano.entrada.value) || [])[1] || plano.entrada.value;
+    const letras = ["R", "G", "B"].filter((_l, i) => canais[i].ligado).join(", ") || "nenhum";
+    itens.push({ nome: `Planos de bits: ${rotuloPlano}; canais ${letras}`, mime: "image/png", base64: await canvasParaBase64(telaBits) });
+
+    const blocos = [{ tipo: "imagens", itens }];
+    const dados = dadosDeRegioes(analiseEla, fatorBase, k);
+    blocos.push({ tipo: "tabela", titulo: "Regiões da ELA com erro fora do padrão", colunas: dados.colunas, linhas: dados.linhas,
+      total: dados.linhas.length, nota: dados.resumo + (dados.linhas.length ? " " + LEITURA_REGIOES : " " + SEM_REGIOES) });
+    if (!dados.linhas.length) blocos.push({ tipo: "nota", conteudo: dados.resumo + " " + SEM_REGIOES });
+    blocos.push({ tipo: "nota", conteudo: "Sobre a ELA: " + TEXTOS.ela });
+    blocos.push({ tipo: "nota", conteudo: "Sobre os planos de bits: " + TEXTOS.lsb });
+    if (fatorBase < 1) blocos.push({ tipo: "nota", conteudo: `A imagem foi reduzida para ${base.width} × ${base.height} px para as análises; as posições da tabela já estão convertidas para a imagem original.` });
+    return [{ titulo, blocos }];
+  };
+
   mostrar("original");
   return painel;
 }
@@ -676,7 +750,12 @@ function montarLaudo(destino, laudo, arquivo, aoPericiar) {
   cabecalho.append(listaCampos({ ...laudo.arquivo, "Laudo gerado em": new Date().toLocaleString("pt-BR") }));
   cabecalho.append(el("p", "nota", "Os hashes identificam exatamente este arquivo: qualquer alteração, mesmo de um byte, muda os três."));
   destino.append(cabecalho, montarAlertas(laudo.alertas));
-  if (laudo.tipo === "imagem" && arquivo) destino.append(montarVisorImagem(arquivo, laudo, aoPericiar));
+  destino.exportarVisor = null; // usado pelo laudo em Word para incluir as imagens do visor
+  if (laudo.tipo === "imagem" && arquivo) {
+    const visor = montarVisorImagem(arquivo, laudo, aoPericiar);
+    destino.append(visor);
+    destino.exportarVisor = visor.exportar;
+  }
   for (const secao of laudo.secoes) {
     const caixa = el("details", "painel-grafico secao-laudo");
     caixa.open = secao.aberta;

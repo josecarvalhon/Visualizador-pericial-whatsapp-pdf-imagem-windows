@@ -177,6 +177,41 @@ window.addEventListener("beforeprint", () => {
 window.addEventListener("afterprint", () => fechadas.forEach((d) => { d.open = false; }));
 $("imprimir").addEventListener("click", () => window.print());
 
+// Laudo em Word: o servidor monta o .docx a partir do JSON do laudo mais as imagens do visor
+$("gerar-docx").addEventListener("click", async () => {
+  const atual = history.state && laudos[history.state.laudo];
+  if (!atual) return;
+  const botao = $("gerar-docx");
+  const rotulo = botao.textContent;
+  botao.disabled = true;
+  botao.textContent = "Gerando…";
+  try {
+    const extras = $("laudo").exportarVisor ? await $("laudo").exportarVisor() : [];
+    const resposta = await fetch("/api/laudo/docx", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ laudo: atual.laudo, extras, gerado_em: new Date().toLocaleString("pt-BR") }),
+    });
+    if (!resposta.ok) {
+      const erro = await resposta.json().catch(() => ({}));
+      throw new Error(erro.erro || "O servidor não conseguiu gerar o documento.");
+    }
+    const blob = await resposta.blob();
+    const link = el("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `laudo-${atual.laudo.arquivo.Nome.replace(/[^\w.-]+/g, "_")}.docx`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  } catch (erro) {
+    alert(erro.message || "Falha ao gerar o documento.");
+  } finally {
+    botao.disabled = false;
+    botao.textContent = rotulo;
+  }
+});
+
 $("baixar-json").addEventListener("click", () => {
   const atual = history.state && laudos[history.state.laudo];
   if (!atual) return;

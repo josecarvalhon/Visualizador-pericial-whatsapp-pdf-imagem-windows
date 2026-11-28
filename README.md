@@ -28,7 +28,11 @@ o tipo é reconhecido pelo conteúdo (a assinatura), não pela extensão.
 
 O arquivo escolhido é analisado em memória e vira um laudo na própria página, com um **resumo dos
 achados** (alerta, atenção ou informação, cada um explicando o que significa e o que não prova), os hashes
-MD5, SHA-1 e SHA-256, e seções por assunto. O laudo pode ser impresso (ou salvo em PDF) e baixado em JSON.
+MD5, SHA-1 e SHA-256, e seções por assunto. O botão **Laudo em Word (.docx)** gera o laudo completo num
+documento editável (gerado pelo servidor, em memória, sem bibliotecas externas), com as tabelas, os
+hexdumps, as imagens embutidas e, para imagens, a original, a ELA com os blocos destacados e os planos
+de bits tal como estão no visor, mais a tabela de regiões. O laudo também pode ser impresso ou salvo em
+PDF pelo navegador e baixado em JSON.
 
 - **PDF**: versão e posição do cabeçalho; contagem de palavras-chave no estilo do `pdfid`, inclusive nomes
   disfarçados com `#xx` e objetos dentro de `/ObjStm`; tabela de objetos, tabelas xref e trailers;
@@ -199,6 +203,7 @@ Visualizador-pericial-whatsapp-pdf-imagem-windows\
 ├── pericia_office.py   # DOCX, XLSX e PPTX (pacote ZIP + XML)
 ├── pericia_imagem.py   # marcadores JPEG, chunks PNG, EXIF
 ├── pericia_anexo.py    # dados colados depois do fim: ZIP, imagens e PDF embutidos, trailer Samsung
+├── laudo_docx.py       # laudo em Word (.docx) montado em memória, sem bibliotecas externas
 ├── pericia_comum.py    # laudo (alertas e seções) e utilidades sobre bytes
 ├── testes\
 │   ├── test_pericia.py # testes da perícia: .venv\Scripts\python -m unittest discover testes
@@ -295,6 +300,7 @@ sqlite3 data\whatsapp.db "SELECT nome, total FROM conversas ORDER BY total DESC 
 | `GET /api/whatsapp/estado` | Se há backup importado, totais, data da importação e pasta do backup |
 | `POST /api/whatsapp/importar` | JSON `{"pasta": "..."}`: importa o backup da pasta e devolve os totais (400 com `{erro}` se falhar) |
 | `POST /api/pericia` | Formulário com o campo `arquivo` (até 100 MB): devolve o laudo `{arquivo, tipo, formato, alertas, secoes}` |
+| `POST /api/laudo/docx` | JSON `{"laudo": …, "extras": [seções montadas no navegador], "gerado_em": "…"}`: devolve o laudo em `.docx` |
 | `GET /api/conversas` | Lista de conversas com mensagens, da mais recente para a mais antiga |
 | `GET /api/conversas/<id>/mensagens` | `{conversa, mensagens, participantes}` em ordem cronológica (404 se não existir) |
 | `GET /api/busca?q=<texto>[&conversa=<id>][&limite=<n>]` | Mensagens com todas as palavras (cada uma como começo de palavra) e um trecho com elas marcadas. Sem `conversa`: as 200 mais recentes do backup; com `conversa`: até 2000, em ordem cronológica. `limite` (até 5000) pede a lista completa, com trechos maiores |

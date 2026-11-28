@@ -1,12 +1,14 @@
 """Servidor web: página inicial, visualizador de conversas do WhatsApp e perícia de arquivos."""
+import io
 import re
 import sqlite3
 from datetime import datetime
 
-from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_from_directory
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, send_from_directory
 
 from config import BANCO, pasta_midia, pasta_recursos
 from importar import ErroImportacao, importar
+from laudo_docx import gerar as gerar_docx
 from localizar import localizar, trecho
 from metadados import ler_arquivo
 from pericia import periciar
@@ -91,6 +93,20 @@ def api_pericia():
     if len(dados) > LIMITE_PERICIA:
         return jsonify({"erro": "O arquivo passa do limite de 100 MB da perícia."}), 413
     return jsonify(periciar(enviado.filename or "arquivo", dados, request.form.get("cartao")))
+
+
+@app.post("/api/laudo/docx")
+def api_laudo_docx():
+    """Recebe o laudo (JSON) e as imagens do visor e devolve o documento Word, montado em memória."""
+    corpo = request.get_json(silent=True) or {}
+    laudo = corpo.get("laudo")
+    if not isinstance(laudo, dict) or "arquivo" not in laudo:
+        return jsonify({"erro": "Laudo ausente ou inválido."}), 400
+    extras = corpo.get("extras") if isinstance(corpo.get("extras"), list) else []
+    docx = gerar_docx(laudo, extras, gerado_em=corpo.get("gerado_em"))
+    nome = re.sub(r"[^\w.-]+", "_", str(laudo["arquivo"].get("Nome") or "arquivo"))
+    return send_file(io.BytesIO(docx), as_attachment=True, download_name=f"laudo-{nome}.docx",
+                     mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 
 
 @app.errorhandler(413)
